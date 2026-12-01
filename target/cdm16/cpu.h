@@ -7,7 +7,6 @@
 #error "CdM-16 supports only system emulation"
 #endif
 
-
 #define CDM16_NUM_REGS 8
 
 #define CDM16_PSR_N (1u << 0)
@@ -36,7 +35,7 @@ typedef enum {
     CDM16_EXCP_DOUBLE_FAULT = 4,
 } CdM16Exception;
 
-// 32 так как для QEMU лучше 32
+/* The 16-bit architectural registers are held in 32-bit TCG values. */
 typedef struct CPUArchState {
     uint32_t regs[CDM16_NUM_REGS];
 
@@ -48,7 +47,6 @@ typedef struct CPUArchState {
     uint16_t pending_vector;   /* Latched when IRQ is asserted. */
 } CPUCdM16State;
 
-
 struct ArchCPU {
     CPUState parent_obj;
     CPUCdM16State env;
@@ -59,8 +57,8 @@ struct ArchCPU {
 struct CDM16CPUClass {
     CPUClass parent_class;
 
-    DeviceRealize parent_realize; // родительская функция realize, которая вызывается после того, как CdM-16 CPU уже создан и QEMU переводит его в рабочее состояние
-    ResettablePhases parent_phases; // при сбросе процессора вызывается родительские функции сброса
+    DeviceRealize parent_realize;
+    ResettablePhases parent_phases;
 };
 
 void cdm16_translate_init(void);

@@ -22,63 +22,55 @@ struct CDM16MachineState {
     MemoryRegion data_ram;
 };
 
-static bool cdm16_get_harvard(Object *obj, Error **errp) {
+static bool cdm16_get_harvard(Object *obj, Error **errp)
+{
     CDM16MachineState *s = CDM16_MACHINE(obj);
 
     return s->harvard;
 }
 
-static void cdm16_set_harvard(Object *obj, bool value, Error **errp) {
+static void cdm16_set_harvard(Object *obj, bool value, Error **errp)
+{
     CDM16MachineState *s = CDM16_MACHINE(obj);
 
     s->harvard = value;
 }
 
-static void cdm16_machine_reset(MachineState *machine, ResetType type) {
+static void cdm16_machine_reset(MachineState *machine, ResetType type)
+{
     CDM16MachineState *s = CDM16_MACHINE(machine);
 
     qemu_devices_reset(type);
     cpu_reset(CPU(&s->cpu));
 }
 
-// создаёт конкретный экземпляр машины.
-static void cdm16_machine_init(MachineState *machine) {
-
+static void cdm16_machine_init(MachineState *machine)
+{
     CDM16MachineState *s = CDM16_MACHINE(machine);
     MemoryRegion *sysmem = get_system_memory();
 
     /*
-     * Основная память:
-     * - Harvard: память инструкций
-     * - Von Neumann: общая память
+     * The RAM at address 0 is shared by code and data in von Neumann mode. In
+     * Harvard mode, data RAM is mapped separately at 0x10000.
      */
     memory_region_add_subregion(sysmem, 0x0000, machine->ram);
 
     if (s->harvard) {
-        /*
-         * Дополнительная память данных.
-         */
         memory_region_init_ram(&s->data_ram, NULL, "cdm16.data",
                                64 * KiB, &error_fatal);
 
         memory_region_add_subregion(sysmem, 0x10000, &s->data_ram);
     }
 
-    /*
-     * Создаём процессор.
-     */
     object_initialize_child(OBJECT(machine), "cpu", &s->cpu, machine->cpu_type);
 
-    /*
-     * Передаём конфигурацию CPU.
-     */
     s->cpu.harvard = s->harvard;
 
     qdev_realize(DEVICE(&s->cpu), NULL, &error_fatal);
 }
 
-// описывает, какая вообще должна быть CdM-16 машина.
-static void cdm16_machine_class_init(ObjectClass *klass, const void *data) {
+static void cdm16_machine_class_init(ObjectClass *klass, const void *data)
+{
     MachineClass *mc = MACHINE_CLASS(klass);
 
     mc->desc = "CdM-16 minimal machine";
@@ -109,10 +101,9 @@ static const TypeInfo cdm16_machine_type_info = {
     .class_init = cdm16_machine_class_init,
 };
 
-// регистрирует тип машины в QOM.
-static void cdm16_machine_register_types(void) {
+static void cdm16_machine_register_types(void)
+{
     type_register_static(&cdm16_machine_type_info);
 }
 
-// автоматически запускает регистрацию при старте QEMU.
 type_init(cdm16_machine_register_types)
