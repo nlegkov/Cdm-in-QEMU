@@ -3,7 +3,8 @@
 #include "translate.h"
 
 void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
-                      uint32_t fault_pc) {
+                      uint32_t fault_pc)
+{
     TCGv_i32 ps = cdm16_tcg_ps();
 
     TCGv_i32 c = tcg_temp_new_i32();
@@ -15,7 +16,6 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
     TCGv_i32 tmp = tcg_temp_new_i32();
     TCGv_i32 new_pc = tcg_temp_new_i32();
 
-    /* Извлекаем флаги PS */
     tcg_gen_shri_i32(c, ps, 3);
     tcg_gen_andi_i32(c, c, 1);
 
@@ -27,7 +27,6 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
 
     tcg_gen_andi_i32(n, ps, 1);
 
-    /* Проверяем условие перехода */
     switch (code >> 1) {
     case 0: /* EQ: Z */
         tcg_gen_mov_i32(take, z);
@@ -61,28 +60,20 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
         tcg_gen_xori_i32(take, take, 1);
         break;
 
-    case 7: /* Безусловный переход */
+    case 7: /* Always */
         tcg_gen_movi_i32(take, 1);
         break;
     }
 
-    /* Нечётный код условия инвертирует результат */
+    /* The low bit of the condition code inverts the test. */
     if (code & 1) {
         tcg_gen_xori_i32(take, take, 1);
     }
 
-    /*
-     * Если take != 0:
-     *     PC = target
-     * Иначе:
-     *     PC = next_pc
-     */
     tcg_gen_movcond_i32(TCG_COND_NE, new_pc, take, tcg_constant_i32(0),
                         tcg_constant_i32(target), tcg_constant_i32(next_pc));
 
-    /* Проверяем выравнивание и записываем PC */
     cdm16_gen_write_pc(new_pc, fault_pc);
 
-    /* Выходим из текущего TB */
     tcg_gen_exit_tb(NULL, 0);
 }
