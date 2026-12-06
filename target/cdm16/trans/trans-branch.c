@@ -60,7 +60,7 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
         tcg_gen_xori_i32(take, take, 1);
         break;
 
-    case 7: /* Always */
+    default: /* 7: Always */
         tcg_gen_movi_i32(take, 1);
         break;
     }

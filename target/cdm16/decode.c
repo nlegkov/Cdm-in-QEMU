@@ -109,12 +109,9 @@ static int decode_00000(CPUCdM16State *env, DisasContextBase *db,
         cdm16_gen_pups(db->pc_next);
         return 2;
 
-    case 0b1111: /* pops */
+    default: /* 0b1111: pops */
         cdm16_gen_pops(db->pc_next);
         return 2;
-
-    default:
-        return 0;
     }
 }
 
@@ -165,6 +162,7 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
     /* Encoding: 001 000000 op_type(4) rd(3) */
     unsigned op_type = (insn >> 3) & 0b1111;
     unsigned rd = insn & 0b111;
+    uint16_t imm16;
 
     switch (op_type) {
     case 0b0000: /* PUSH rd */
@@ -175,12 +173,10 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
         cdm16_gen_pop_rd(rd);
         return 2;
 
-    case 0b0010: { /* LDI rd, imm16 */
-        uint16_t imm16 =
-            translator_lduw_end(env, db, (db->pc_next + 2) & 0xffff, MO_LE);
+    case 0b0010: /* LDI rd, imm16 */
+        imm16 = translator_lduw_end(env, db, (db->pc_next + 2) & 0xffff, MO_LE);
         cdm16_gen_ldi_16(rd, imm16);
         return 4;
-    }
 
     case 0b0011: /* JSRR rd */
         cdm16_gen_jsrr(rd, db->pc_next);
@@ -261,12 +257,10 @@ static int decode_011(uint16_t insn)
         cdm16_gen_add_imm(rd, imm);
         return 2;
 
-    case 0b111: /* CMP imm6 */
+    default: /* 0b111: CMP imm6 */
         cdm16_gen_cmp_imm(rd, imm);
         return 2;
     }
-
-    return 0;
 }
 
 static int decode_01000(uint16_t insn)
@@ -368,12 +362,9 @@ static int decode_1011(uint16_t insn)
         cdm16_gen_sub(rs0, rs1, rd);
         return 2;
 
-    case 0b111: /* SUBC rs0, rs1, rd */
+    default: /* 0b111: SUBC rs0, rs1, rd */
         cdm16_gen_subc(rs0, rs1, rd);
         return 2;
-
-    default:
-        return 0;
     }
 }
 
@@ -414,12 +405,9 @@ static int decode_1010(uint16_t insn)
         cdm16_gen_stw_add(rs0, rs1, rd);
         return 2;
 
-    case 0b111: /* STB rs0, rs1, rd */
+    default: /* 0b111: STB rs0, rs1, rd */
         cdm16_gen_stb_add(rs0, rs1, rd);
         return 2;
-
-    default:
-        return 0;
     }
 }
 
@@ -519,22 +507,14 @@ static int decode_100(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
 static int decode_group_000(CPUCdM16State *env, DisasContextBase *db,
                             uint16_t insn)
 {
-    switch (insn >> 12) {
-    case 0b0000:
-        switch (insn >> 11) {
-        case 0b00000:
-            return decode_00000(env, db, insn);
-
-        case 0b00001:
-            return decode_br_abs(env, db, insn);
-        }
-        break;
-
-    case 0b0001:
+    if (insn & 0x1000) {
         return decode_0001(insn);
     }
+    if (insn & 0x0800) {
+        return decode_br_abs(env, db, insn);
+    }
 
-    return 0;
+    return decode_00000(env, db, insn);
 }
 
 static int decode_group_010(CPUCdM16State *env, DisasContextBase *db,
@@ -550,24 +530,19 @@ static int decode_group_010(CPUCdM16State *env, DisasContextBase *db,
     case 0b01011:
         return decode_01011(insn);
 
-    case 0b01001:
+    default: /* 0b01001 */
         return decode_01001(insn);
     }
-
-    return 0;
 }
 
 static int decode_group_101(CPUCdM16State *env, DisasContextBase *db,
                             uint16_t insn)
 {
-    switch (insn >> 12) {
-    case 0b1011:
+    if (insn & 0x1000) {
         return decode_1011(insn);
-    case 0b1010:
-        return decode_1010(insn);
     }
 
-    return 0;
+    return decode_1010(insn);
 }
 
 int cdm16_decode_instruction(CPUCdM16State *env, DisasContextBase *db,
@@ -594,10 +569,8 @@ int cdm16_decode_instruction(CPUCdM16State *env, DisasContextBase *db,
 
     case 0b101:
         return decode_group_101(env, db, insn);
-    case 0b110:
-    case 0b111:
+
+    default: /* 0b110 and 0b111 */
         return decode_br_rel(db, insn);
     }
-
-    return 0;
 }

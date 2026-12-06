@@ -20,9 +20,6 @@ void cdm16_gen_flags_sub(TCGv_i32 a, TCGv_i32 b, TCGv_i32 carry,
                          TCGv_i32 wide, TCGv_i32 result);
 void cdm16_gen_flags_neg(TCGv_i32 src, TCGv_i32 result);
 
-/* Update Z/N only, preserving C/V. */
-void cdm16_gen_flags_zn(TCGv_i32 result);
-
 /* Update C/V/Z/N, clearing C/V. */
 void cdm16_gen_flags_logic(TCGv_i32 result);
 
@@ -89,7 +86,6 @@ void cdm16_gen_stw(unsigned rs, unsigned rd);
 void cdm16_gen_stb(unsigned rs, unsigned rd);
 
 /* Opcode group 100 */
-void cdm16_gen_int_imm9(uint16_t vector, uint32_t insn_pc);
 void cdm16_gen_reset_imm9(uint16_t vector, uint32_t insn_pc);
 void cdm16_gen_push_imm9(int32_t imm, uint32_t insn_pc);
 void cdm16_gen_addsp_imm9(int32_t imm, uint32_t insn_pc);

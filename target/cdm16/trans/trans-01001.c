@@ -10,7 +10,7 @@ void cdm16_gen_bit(unsigned rs, unsigned rd)
 
     tcg_gen_and_i32(result, cdm16_tcg_reg(rs), cdm16_tcg_reg(rd));
     tcg_gen_andi_i32(result, result, 0xffff);
-    cdm16_gen_flags_zn(result);
+    cdm16_gen_flags_logic(result);
 }
 
 void cdm16_gen_cmp(unsigned rs, unsigned rd)
