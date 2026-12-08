@@ -3,11 +3,13 @@
 /build-cdm16/
 /build-cdm16-coverage/
 /build-cdm16-new/
+/build-cdm16-tests-coverage/
 /build-test/
 /roms/hexagon-firmware-build/
 /.cache/
 /.vscode/
 /.zed/
+/coverage/
 *.pyc
 .sdk
 .stgit-*

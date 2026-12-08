@@ -217,6 +217,10 @@ foreach test_name, extra: tests
               (slow_tests.has_key(test_name) ? ['slow'] : []))
 endforeach
 
+if 'cdm16-softmmu' in target_dirs
+  subdir('cdm16')
+endif
+
 # Multi targets test
 if multi_target_objects != []
   test('test-multi-target',

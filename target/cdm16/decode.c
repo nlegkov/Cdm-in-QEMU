@@ -18,7 +18,8 @@ static int decode_br_abs(CPUCdM16State *env, DisasContextBase *db,
     return 4;
 }
 
-static int decode_br_rel(DisasContextBase *db, uint16_t insn)
+static int decode_br_rel(CPUCdM16State *env, DisasContextBase *db,
+                         uint16_t insn)
 {
     unsigned cond = (insn >> 9) & 0xf;
     int32_t offset = insn & 0x1ff;
@@ -40,13 +41,7 @@ static int decode_00000(CPUCdM16State *env, DisasContextBase *db,
                         uint16_t insn)
 {
     /* Encoding: 00000 0000000 op_type(4) */
-    if ((insn & 0xfff0u) != 0) {
-        return 0;
-    }
-
-    unsigned op_type = insn & 0b1111;
-
-    switch (op_type) {
+    switch (insn) {
     case 0b0000: /* ZERO is invalid */
     case 0b0001: /* Reserved */
     case 0b0010: /* Reserved */
@@ -165,6 +160,7 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
     /* Encoding: 001 000000 op_type(4) rd(3) */
     unsigned op_type = (insn >> 3) & 0b1111;
     unsigned rd = insn & 0b111;
+    uint16_t imm16;
 
     switch (op_type) {
     case 0b0000: /* PUSH rd */
@@ -175,12 +171,10 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
         cdm16_gen_pop_rd(rd);
         return 2;
 
-    case 0b0010: { /* LDI rd, imm16 */
-        uint16_t imm16 =
-            translator_lduw_end(env, db, (db->pc_next + 2) & 0xffff, MO_LE);
+    case 0b0010: /* LDI rd, imm16 */
+        imm16 = translator_lduw_end(env, db, (db->pc_next + 2) & 0xffff, MO_LE);
         cdm16_gen_ldi_16(rd, imm16);
         return 4;
-    }
 
     case 0b0011: /* JSRR rd */
         cdm16_gen_jsrr(rd, db->pc_next);
@@ -220,8 +214,19 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
     return 0;
 }
 
-static int decode_011(uint16_t insn)
+static int decode_011(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
 {
+    static void (* const generators[])(unsigned, int32_t) = {
+        [0b000] = cdm16_gen_lsw,
+        [0b001] = cdm16_gen_lsb,
+        [0b010] = cdm16_gen_lssb,
+        [0b011] = cdm16_gen_ssw,
+        [0b100] = cdm16_gen_ssb,
+        [0b101] = cdm16_gen_ldi_short,
+        [0b110] = cdm16_gen_add_imm,
+        [0b111] = cdm16_gen_cmp_imm,
+    };
+
     /* Encoding: 011 op_type(4) imm6(6) rd(3) */
     unsigned op_type = (insn >> 9) & 0b1111;
     unsigned rd = insn & 0b111;
@@ -232,41 +237,8 @@ static int decode_011(uint16_t insn)
         imm -= 64;
     }
 
-    switch (op_type >> 1) {
-    case 0b000: /* LSW */
-        cdm16_gen_lsw(rd, imm);
-        return 2;
-
-    case 0b001: /* LSB */
-        cdm16_gen_lsb(rd, imm);
-        return 2;
-
-    case 0b010: /* LSSB */
-        cdm16_gen_lssb(rd, imm);
-        return 2;
-
-    case 0b011: /* SSW */
-        cdm16_gen_ssw(rd, imm);
-        return 2;
-
-    case 0b100: /* SSB */
-        cdm16_gen_ssb(rd, imm);
-        return 2;
-
-    case 0b101: /* LDI imm6 */
-        cdm16_gen_ldi_short(rd, imm);
-        return 2;
-
-    case 0b110: /* ADD imm6 */
-        cdm16_gen_add_imm(rd, imm);
-        return 2;
-
-    case 0b111: /* CMP imm6 */
-        cdm16_gen_cmp_imm(rd, imm);
-        return 2;
-    }
-
-    return 0;
+    generators[op_type >> 1](rd, imm);
+    return 2;
 }
 
 static int decode_01000(uint16_t insn)
@@ -333,94 +305,48 @@ static int decode_01010(uint16_t insn)
 
 static int decode_1011(uint16_t insn)
 {
+    static void (* const generators[])(unsigned, unsigned, unsigned) = {
+        [0b000] = cdm16_gen_and,
+        [0b001] = cdm16_gen_or,
+        [0b010] = cdm16_gen_xor,
+        [0b011] = cdm16_gen_bic,
+        [0b100] = cdm16_gen_add,
+        [0b101] = cdm16_gen_addc,
+        [0b110] = cdm16_gen_sub,
+        [0b111] = cdm16_gen_subc,
+    };
+
     /* Encoding: 1011 alu_op(3) rs1(3) rs0(3) rd(3) */
     unsigned alu_op = (insn >> 9) & 0b111;
     unsigned rs1 = (insn >> 6) & 0b111;
     unsigned rs0 = (insn >> 3) & 0b111;
     unsigned rd = insn & 0b111;
 
-    switch (alu_op) {
-    case 0b000: /* AND rs0, rs1, rd */
-        cdm16_gen_and(rs0, rs1, rd);
-        return 2;
-
-    case 0b001: /* OR rs0, rs1, rd */
-        cdm16_gen_or(rs0, rs1, rd);
-        return 2;
-
-    case 0b010: /* XOR rs0, rs1, rd */
-        cdm16_gen_xor(rs0, rs1, rd);
-        return 2;
-
-    case 0b011: /* BIC rs0, rs1, rd */
-        cdm16_gen_bic(rs0, rs1, rd);
-        return 2;
-
-    case 0b100: /* ADD rs0, rs1, rd */
-        cdm16_gen_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b101: /* ADDC rs0, rs1, rd */
-        cdm16_gen_addc(rs0, rs1, rd);
-        return 2;
-
-    case 0b110: /* SUB rs0, rs1, rd */
-        cdm16_gen_sub(rs0, rs1, rd);
-        return 2;
-
-    case 0b111: /* SUBC rs0, rs1, rd */
-        cdm16_gen_subc(rs0, rs1, rd);
-        return 2;
-
-    default:
-        return 0;
-    }
+    generators[alu_op](rs0, rs1, rd);
+    return 2;
 }
 
 static int decode_1010(uint16_t insn)
 {
+    static void (* const generators[])(unsigned, unsigned, unsigned) = {
+        [0b000] = cdm16_gen_ldw_add,
+        [0b001] = cdm16_gen_ldb_add,
+        [0b010] = cdm16_gen_ldsb_add,
+        [0b011] = cdm16_gen_lcw_add,
+        [0b100] = cdm16_gen_lcb_add,
+        [0b101] = cdm16_gen_lcsb_add,
+        [0b110] = cdm16_gen_stw_add,
+        [0b111] = cdm16_gen_stb_add,
+    };
+
     /* Encoding: 1010 op_type(3) rs1(3) rs0(3) rd(3) */
     unsigned alu_op = (insn >> 9) & 0b111;
     unsigned rs1 = (insn >> 6) & 0b111;
     unsigned rs0 = (insn >> 3) & 0b111;
     unsigned rd = insn & 0b111;
 
-    switch (alu_op) {
-    case 0b000: /* LDW rs0, rs1, rd */
-        cdm16_gen_ldw_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b001: /* LDB rs0, rs1, rd */
-        cdm16_gen_ldb_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b010: /* LDSB rs0, rs1, rd */
-        cdm16_gen_ldsb_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b011: /* LCW rs0, rs1, rd */
-        cdm16_gen_lcw_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b100: /* LCB rs0, rs1, rd */
-        cdm16_gen_lcb_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b101: /* LCSB rs0, rs1, rd */
-        cdm16_gen_lcsb_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b110: /* STW rs0, rs1, rd */
-        cdm16_gen_stw_add(rs0, rs1, rd);
-        return 2;
-
-    case 0b111: /* STB rs0, rs1, rd */
-        cdm16_gen_stb_add(rs0, rs1, rd);
-        return 2;
-
-    default:
-        return 0;
-    }
+    generators[alu_op](rs0, rs1, rd);
+    return 2;
 }
 
 static int decode_01001(uint16_t insn)
@@ -519,85 +445,53 @@ static int decode_100(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
 static int decode_group_000(CPUCdM16State *env, DisasContextBase *db,
                             uint16_t insn)
 {
-    switch (insn >> 12) {
-    case 0b0000:
-        switch (insn >> 11) {
-        case 0b00000:
-            return decode_00000(env, db, insn);
-
-        case 0b00001:
-            return decode_br_abs(env, db, insn);
-        }
-        break;
-
-    case 0b0001:
+    if (insn & 0x1000) {
         return decode_0001(insn);
     }
+    if (insn & 0x0800) {
+        return decode_br_abs(env, db, insn);
+    }
 
-    return 0;
+    return decode_00000(env, db, insn);
 }
 
 static int decode_group_010(CPUCdM16State *env, DisasContextBase *db,
                             uint16_t insn)
 {
-    switch (insn >> 11) {
-    case 0b01000:
-        return decode_01000(insn);
+    static int (* const decoders[])(uint16_t) = {
+        [0b00] = decode_01000,
+        [0b01] = decode_01001,
+        [0b10] = decode_01010,
+        [0b11] = decode_01011,
+    };
 
-    case 0b01010:
-        return decode_01010(insn);
-
-    case 0b01011:
-        return decode_01011(insn);
-
-    case 0b01001:
-        return decode_01001(insn);
-    }
-
-    return 0;
+    return decoders[(insn >> 11) & 0b11](insn);
 }
 
 static int decode_group_101(CPUCdM16State *env, DisasContextBase *db,
                             uint16_t insn)
 {
-    switch (insn >> 12) {
-    case 0b1011:
+    if (insn & 0x1000) {
         return decode_1011(insn);
-    case 0b1010:
-        return decode_1010(insn);
     }
 
-    return 0;
+    return decode_1010(insn);
 }
 
 int cdm16_decode_instruction(CPUCdM16State *env, DisasContextBase *db,
                              uint16_t insn)
 {
-    (void)env;
-    (void)db;
+    static int (* const decoders[])(CPUCdM16State *, DisasContextBase *,
+                                    uint16_t) = {
+        [0b000] = decode_group_000,
+        [0b001] = decode_001,
+        [0b010] = decode_group_010,
+        [0b011] = decode_011,
+        [0b100] = decode_100,
+        [0b101] = decode_group_101,
+        [0b110] = decode_br_rel,
+        [0b111] = decode_br_rel,
+    };
 
-    switch (insn >> 13) {
-    case 0b000:
-        return decode_group_000(env, db, insn);
-
-    case 0b001:
-        return decode_001(env, db, insn);
-
-    case 0b010:
-        return decode_group_010(env, db, insn);
-
-    case 0b011:
-        return decode_011(insn);
-
-    case 0b100:
-        return decode_100(env, db, insn);
-
-    case 0b101:
-        return decode_group_101(env, db, insn);
-    case 0b110:
-    case 0b111:
-        return decode_br_rel(db, insn);
-    }
-
-    return 0;
+    return decoders[insn >> 13](env, db, insn);
 }

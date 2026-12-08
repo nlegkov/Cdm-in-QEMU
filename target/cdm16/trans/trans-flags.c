@@ -96,12 +96,6 @@ void cdm16_gen_flags_neg(TCGv_i32 src, TCGv_i32 result)
     gen_flags(result, c, v, CDM16_ARITH_FLAGS);
 }
 
-void cdm16_gen_flags_zn(TCGv_i32 result)
-{
-    gen_flags(result, tcg_constant_i32(0), tcg_constant_i32(0),
-              CDM16_PSR_Z | CDM16_PSR_N);
-}
-
 void cdm16_gen_flags_logic(TCGv_i32 result)
 {
     gen_flags(result, tcg_constant_i32(0), tcg_constant_i32(0),

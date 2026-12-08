@@ -114,6 +114,8 @@ static void cdm16_tr_translate_insn(DisasContextBase *db, CPUState *cs)
 
     if (pc & 1) {
         cdm16_gen_exception(CDM16_EXCP_UNALIGNED_PC, pc);
+        /* End this faulting TB at the next aligned address. */
+        db->pc_next++;
         db->is_jmp = DISAS_NORETURN;
         return;
     }
@@ -133,19 +135,14 @@ static void cdm16_tr_translate_insn(DisasContextBase *db, CPUState *cs)
 
 static void cdm16_tr_tb_stop(DisasContextBase *db, CPUState *cs)
 {
-    switch (db->is_jmp) {
-    case DISAS_TOO_MANY:
-        tcg_gen_movi_i32(cpu_pc, db->pc_next & 0xffff);
-        tcg_gen_exit_tb(NULL, 0);
-        break;
-
-    case DISAS_NORETURN:
+    if (db->is_jmp == DISAS_NORETURN) {
         /* Translation has already emitted code to leave the TB. */
-        break;
-
-    default:
-        g_assert_not_reached();
+        return;
     }
+
+    g_assert(db->is_jmp == DISAS_TOO_MANY);
+    tcg_gen_movi_i32(cpu_pc, db->pc_next & 0xffff);
+    tcg_gen_exit_tb(NULL, 0);
 }
 
 static const TranslatorOps cdm16_tr_ops = {
