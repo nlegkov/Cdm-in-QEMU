@@ -5,6 +5,8 @@
 void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
                       uint32_t fault_pc)
 {
+    /* A branch instruction encodes a four-bit condition. */
+    unsigned condition = (code >> 1) & 0b111;
     TCGv_i32 ps = cdm16_tcg_ps();
 
     TCGv_i32 c = tcg_temp_new_i32();
@@ -27,23 +29,14 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
 
     tcg_gen_andi_i32(n, ps, 1);
 
-    switch (code >> 1) {
-    case 0: /* EQ: Z */
-        tcg_gen_mov_i32(take, z);
-        break;
+    const TCGv_i32 flags[] = {
+        [0] = z, /* EQ */
+        [1] = c, /* HS */
+        [2] = n, /* MI */
+        [3] = v, /* VS */
+    };
 
-    case 1: /* HS: C */
-        tcg_gen_mov_i32(take, c);
-        break;
-
-    case 2: /* MI: N */
-        tcg_gen_mov_i32(take, n);
-        break;
-
-    case 3: /* VS: V */
-        tcg_gen_mov_i32(take, v);
-        break;
-
+    switch (condition) {
     case 4: /* HI: C && !Z */
         tcg_gen_xori_i32(tmp, z, 1);
         tcg_gen_and_i32(take, c, tmp);
@@ -60,8 +53,12 @@ void cdm16_gen_branch(unsigned code, uint16_t target, uint16_t next_pc,
         tcg_gen_xori_i32(take, take, 1);
         break;
 
-    default: /* 7: Always */
+    case 7: /* Always */
         tcg_gen_movi_i32(take, 1);
+        break;
+
+    default:
+        tcg_gen_mov_i32(take, flags[condition]);
         break;
     }
 
