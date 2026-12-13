@@ -1,5 +1,5 @@
 /*
- * Logisim-compatible CdM UART: byte-wide flags and data registers.
+ * Logisim-compatible CdM UART
  */
 
 #include "qemu/osdep.h"
@@ -14,6 +14,7 @@
 #define CDM_UART_CONNECTED 0x01
 #define CDM_UART_HAS_DATA  0x02
 #define CDM_UART_RX_SIZE   4096
+#define CDM_UART_TX_CHUNK  4096
 
 struct CdmUartState {
     SysBusDevice parent_obj;
@@ -43,13 +44,13 @@ static void cdm_uart_flush(CdmUartState *s) {
 
     while (s->tx->len) {
         written = qemu_chr_fe_write(&s->chr, s->tx->data,
-                                    MIN(s->tx->len, INT_MAX));
+                                    MIN(s->tx->len, CDM_UART_TX_CHUNK));
         if (written <= 0) {
             if (!s->tx_watch) {
                 s->tx_watch = qemu_chr_fe_add_watch(&s->chr,
                     G_IO_OUT | G_IO_HUP, cdm_uart_transmit, s);
             }
-            /* Бэкенд без возможности записи не может откладывать вывод. */
+            /* Drop pending output if the backend cannot notify us. */
             if (!s->tx_watch) {
                 g_byte_array_set_size(s->tx, 0);
             }
@@ -82,7 +83,7 @@ static uint64_t cdm_uart_flags_read(void *opaque, hwaddr offset, unsigned size) 
 
 static void cdm_uart_flags_write(void *opaque, hwaddr offset,
                                  uint64_t value, unsigned size) {
-    /* Регистр флагов доступен только для чтения. */
+    /* The flags register is read-only. */
 }
 
 static uint64_t cdm_uart_data_read(void *opaque, hwaddr offset, unsigned size) {
@@ -134,7 +135,6 @@ static int cdm_uart_can_receive(void *opaque) {
 static void cdm_uart_receive(void *opaque, const uint8_t *buf, int size) {
     CdmUartState *s = opaque;
 
-    assert(size <= fifo8_num_free(&s->rx));
     fifo8_push_all(&s->rx, buf, size);
 }
 
@@ -219,12 +219,13 @@ static void cdm_uart_class_init(ObjectClass *klass, const void *data) {
     dc->unrealize = cdm_uart_unrealize;
     dc->vmsd = &cdm_uart_vmstate;
     device_class_set_legacy_reset(dc, cdm_uart_reset);
-    device_class_set_props(dc, cdm_uart_properties);
+    device_class_set_props_n(dc, cdm_uart_properties,
+                             ARRAY_SIZE(cdm_uart_properties));
 }
 
 static const TypeInfo cdm_uart_info = {
     .name = TYPE_CDM_UART,
-    .parent = TYPE_SYS_BUS_DEVICE,
+    .parent = TYPE_DYNAMIC_SYS_BUS_DEVICE,
     .instance_size = sizeof(CdmUartState),
     .instance_init = cdm_uart_init,
     .instance_finalize = cdm_uart_finalize,

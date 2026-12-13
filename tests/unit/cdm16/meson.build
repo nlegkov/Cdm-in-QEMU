@@ -19,4 +19,4 @@ cdm16_unit = executable('test-cdm16', cdm16_sources, genh,
                         dependencies: [qemuutil, qom, hwcore])
 
 test('test-cdm16', cdm16_unit, args: ['--tap', '-k'],
-     protocol: 'tap', suite: ['unit'])
+     protocol: 'tap', suite: ['unit', 'cdm16-unit'])

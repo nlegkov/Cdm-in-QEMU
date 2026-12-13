@@ -19,6 +19,13 @@
 
 #define CDM16_MMU_CODE 0
 #define CDM16_MMU_DATA 1
+#define CDM16_MMU_CODE_BYTE 2
+#define CDM16_MMU_DATA_BYTE 3
+
+enum {
+    CDM16_AS_MEMORY,
+    CDM16_AS_WORD,
+};
 
 #define CDM16_EXCP_INT 0x1000
 #define CDM16_EXCP_IRQ 0x1001
@@ -52,6 +59,9 @@ struct ArchCPU {
     CPUCdM16State env;
 
     bool harvard;
+    bool uart_attached;
+    uint16_t uart_flags_addr;
+    uint16_t uart_data_addr;
 };
 
 struct CDM16CPUClass {

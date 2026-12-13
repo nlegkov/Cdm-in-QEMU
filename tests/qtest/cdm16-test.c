@@ -28,7 +28,7 @@ static void test_debug_memory(gconstpointer data) {
                                               translations[i].von_neumann);
     }
 
-    /* Тестирование работы с памятью */
+    /* Make the code and data banks distinguishable in Harvard mode. */
     qtest_writeb(qts, 0x1235, 0x5a);
     qtest_writeb(qts, harvard ? 0x11235 : 0x1235, 0xa5);
 
