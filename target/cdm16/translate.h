@@ -9,6 +9,9 @@ TCGv_i32 cdm16_tcg_sp(void);
 TCGv_i32 cdm16_tcg_pc(void);
 TCGv_i32 cdm16_tcg_ps(void);
 
+void cdm16_gen_read_word(TCGv_i32 dst, TCGv_i32 addr, int mmu_idx);
+void cdm16_gen_write_word(TCGv_i32 value, TCGv_i32 addr);
+
 /*
  * Flag inputs a, b, src and result are 16-bit values. wide retains bit 16.
  * carry is the incoming carry (0 or 1), captured before updating PS.

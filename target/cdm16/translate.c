@@ -74,6 +74,79 @@ TCGv_i32 cdm16_tcg_ps(void)
     return cpu_ps;
 }
 
+static TCGLabel *cdm16_gen_odd_uart_word(TCGv_i32 addr, int mmu_idx)
+{
+    CDM16CPU *cpu = CDM16_CPU(tcg_ctx->cpu);
+    TCGLabel *odd;
+
+    if (!cpu->uart_attached || (cpu->harvard && mmu_idx == CDM16_MMU_CODE)) {
+        return NULL;
+    }
+
+    /* Handle unaligned words separately from the aligned word mapping. */
+    odd = gen_new_label();
+    tcg_gen_brcondi_i32(TCG_COND_TSTNE, addr, 1, odd);
+    return odd;
+}
+
+void cdm16_gen_read_word(TCGv_i32 dst, TCGv_i32 addr, int mmu_idx)
+{
+    CDM16CPU *cpu = CDM16_CPU(tcg_ctx->cpu);
+    TCGLabel *odd = cdm16_gen_odd_uart_word(addr, mmu_idx);
+
+    tcg_gen_qemu_ld_i32(dst, addr, mmu_idx, MO_LEUW);
+    if (odd) {
+        uint16_t registers[] = { cpu->uart_flags_addr, cpu->uart_data_addr };
+        int byte_idx = mmu_idx == CDM16_MMU_DATA ? CDM16_MMU_DATA_BYTE
+                                               : CDM16_MMU_CODE_BYTE;
+        TCGLabel *zero = gen_new_label();
+        TCGLabel *done = gen_new_label();
+
+        tcg_gen_br(done);
+        gen_set_label(odd);
+        for (size_t i = 0; i < ARRAY_SIZE(registers); i++) {
+            uint16_t reg = registers[i];
+            uint16_t start = (reg & 1) ? reg : reg - 1;
+
+            tcg_gen_brcondi_i32(TCG_COND_EQ, addr, start, zero);
+        }
+        tcg_gen_qemu_ld_i32(dst, addr, byte_idx, MO_LEUW);
+        tcg_gen_br(done);
+        gen_set_label(zero);
+        tcg_gen_movi_i32(dst, 0);
+        gen_set_label(done);
+    }
+}
+
+void cdm16_gen_write_word(TCGv_i32 value, TCGv_i32 addr)
+{
+    CDM16CPU *cpu = CDM16_CPU(tcg_ctx->cpu);
+    TCGLabel *odd = cdm16_gen_odd_uart_word(addr, CDM16_MMU_DATA);
+
+    tcg_gen_qemu_st_i32(value, addr, CDM16_MMU_DATA, MO_LEUW);
+    if (odd) {
+        uint16_t registers[] = { cpu->uart_flags_addr, cpu->uart_data_addr };
+        TCGLabel *low = gen_new_label();
+        TCGLabel *done = gen_new_label();
+
+        tcg_gen_br(done);
+        gen_set_label(odd);
+        /* Check the starting address before checking the second byte. */
+        for (size_t i = 0; i < ARRAY_SIZE(registers); i++) {
+            tcg_gen_brcondi_i32(TCG_COND_EQ, addr, registers[i], done);
+        }
+        for (size_t i = 0; i < ARRAY_SIZE(registers); i++) {
+            tcg_gen_brcondi_i32(TCG_COND_EQ, addr,
+                                (uint16_t)(registers[i] - 1), low);
+        }
+        tcg_gen_qemu_st_i32(value, addr, CDM16_MMU_DATA_BYTE, MO_LEUW);
+        tcg_gen_br(done);
+        gen_set_label(low);
+        tcg_gen_qemu_st_i32(value, addr, CDM16_MMU_DATA_BYTE, MO_UB);
+        gen_set_label(done);
+    }
+}
+
 void cdm16_translate_init(void)
 {
     static const char *const regnames[CDM16_NUM_REGS] = {

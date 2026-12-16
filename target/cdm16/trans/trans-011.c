@@ -12,7 +12,7 @@ void cdm16_gen_lsw(unsigned rd, int32_t imm)
     tcg_gen_andi_i32(addr, addr, 0xffff);
 
     /* rd = memory[addr] */
-    tcg_gen_qemu_ld_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA, MO_LEUW);
+    cdm16_gen_read_word(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA);
 }
 
 void cdm16_gen_lsb(unsigned rd, int32_t imm)
@@ -24,7 +24,7 @@ void cdm16_gen_lsb(unsigned rd, int32_t imm)
     tcg_gen_andi_i32(addr, addr, 0xffff);
 
     /* rd = memory[addr] */
-    tcg_gen_qemu_ld_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA, MO_UB);
+    tcg_gen_qemu_ld_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA_BYTE, MO_UB);
 }
 
 void cdm16_gen_lssb(unsigned rd, int32_t imm)
@@ -35,7 +35,7 @@ void cdm16_gen_lssb(unsigned rd, int32_t imm)
     tcg_gen_addi_i32(addr, cdm16_tcg_reg(7), imm);
     tcg_gen_andi_i32(addr, addr, 0xffff);
 
-    tcg_gen_qemu_ld_i32(reg, addr, CDM16_MMU_DATA, MO_SB);
+    tcg_gen_qemu_ld_i32(reg, addr, CDM16_MMU_DATA_BYTE, MO_SB);
 
     tcg_gen_andi_i32(reg, reg, 0xffff);
 }
@@ -49,19 +49,19 @@ void cdm16_gen_ssw(unsigned rd, int32_t imm)
     tcg_gen_andi_i32(addr, addr, 0xffff);
 
     /* memory[addr] = rd */
-    tcg_gen_qemu_st_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA, MO_LEUW);
+    cdm16_gen_write_word(cdm16_tcg_reg(rd), addr);
 }
 
 void cdm16_gen_ssb(unsigned rd, int32_t imm)
 {
     TCGv_i32 addr = tcg_temp_new_i32();
 
-    /* addr = fp + imm * 2 */
+    /* Byte offsets are relative to FP. */
     tcg_gen_addi_i32(addr, cdm16_tcg_reg(7), imm);
     tcg_gen_andi_i32(addr, addr, 0xffff);
 
     /* memory[addr] = rd */
-    tcg_gen_qemu_st_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA, MO_UB);
+    tcg_gen_qemu_st_i32(cdm16_tcg_reg(rd), addr, CDM16_MMU_DATA_BYTE, MO_UB);
 }
 
 void cdm16_gen_ldi_short(unsigned rd, int32_t imm)

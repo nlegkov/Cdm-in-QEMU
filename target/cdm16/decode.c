@@ -1,7 +1,16 @@
 #include "qemu/osdep.h"
 
 #include "decode.h"
+#include "exec/cpu-common.h"
 #include "translate.h"
+
+static void cdm16_stack_write_start(CPUCdM16State *env, DisasContextBase *db)
+{
+    /* End the TB here so an MMIO retry cannot decrement SP twice. */
+    if (env_archcpu(env)->uart_attached) {
+        translator_io_start(db);
+    }
+}
 
 static int decode_br_abs(CPUCdM16State *env, DisasContextBase *db,
                          uint16_t insn)
@@ -93,6 +102,7 @@ static int decode_00000(CPUCdM16State *env, DisasContextBase *db,
         return 2;
 
     case 0b1100: /* pusp */
+        cdm16_stack_write_start(env, db);
         cdm16_gen_pusp(db->pc_next);
         return 2;
 
@@ -101,6 +111,7 @@ static int decode_00000(CPUCdM16State *env, DisasContextBase *db,
         return 2;
 
     case 0b1110: /* pups */
+        cdm16_stack_write_start(env, db);
         cdm16_gen_pups(db->pc_next);
         return 2;
 
@@ -164,6 +175,7 @@ static int decode_001(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
 
     switch (op_type) {
     case 0b0000: /* PUSH rd */
+        cdm16_stack_write_start(env, db);
         cdm16_gen_push_rd(rd);
         return 2;
 
@@ -405,7 +417,6 @@ static int decode_100(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
     unsigned op_type = (insn >> 9) & 0xf;
     int32_t imm = insn & 0x1ff;
 
-    (void)env;
     if (op_type == 3 || op_type == 5 || op_type == 7) {
         imm -= 512;
     }
@@ -423,6 +434,7 @@ static int decode_100(CPUCdM16State *env, DisasContextBase *db, uint16_t insn)
 
     case 2: /* PUSH: nonnegative immediate */
     case 3: /* PUSH: negative immediate */
+        cdm16_stack_write_start(env, db);
         cdm16_gen_push_imm9(imm, db->pc_next);
         return 2;
 

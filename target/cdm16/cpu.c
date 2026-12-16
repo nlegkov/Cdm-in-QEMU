@@ -102,6 +102,7 @@ static vaddr cdm16_cpu_get_pc(CPUState *cs)
 static void cdm16_cpu_reset_hold(Object *obj, ResetType type)
 {
     CPUState *cs = CPU(obj);
+    CDM16CPU *cpu = CDM16_CPU(obj);
     CDM16CPUClass *ccc = CDM16_CPU_GET_CLASS(obj);
     CPUCdM16State *env = cpu_env(cs);
 
@@ -113,8 +114,12 @@ static void cdm16_cpu_reset_hold(Object *obj, ResetType type)
 
     uint8_t vector[4];
 
+    /* Use the word mapping if the UART shares the reset vector's bus. */
+    AddressSpace *as = cpu->uart_attached && !cpu->harvard
+                     ? cpu_get_address_space(cs, CDM16_AS_WORD)
+                     : &address_space_memory;
     MemTxResult result =
-        address_space_read(&address_space_memory, 0x0000,
+        address_space_read(as, 0x0000,
                            MEMTXATTRS_UNSPECIFIED, vector, sizeof(vector));
 
     if (result == MEMTX_OK) {
@@ -275,9 +280,10 @@ static bool cdm16_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
     hwaddr ppage = (addr & 0xffff) & TARGET_PAGE_MASK;
 
     int prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
+    MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
 
     if (cpu->harvard) {
-        if (mmu_idx == CDM16_MMU_DATA) {
+        if (mmu_idx == CDM16_MMU_DATA || mmu_idx == CDM16_MMU_DATA_BYTE) {
             ppage += 0x10000;
             prot = PAGE_READ | PAGE_WRITE;
         } else {
@@ -285,14 +291,50 @@ static bool cdm16_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
         }
     }
 
-    tlb_set_page(cs, vpage, ppage, prot, mmu_idx, TARGET_PAGE_SIZE);
+    if (cpu->uart_attached &&
+        (mmu_idx == CDM16_MMU_DATA ||
+         (mmu_idx == CDM16_MMU_CODE && !cpu->harvard))) {
+        attrs = (MemTxAttrs) { .memory = true };
+    }
+
+    tlb_set_page_with_attrs(cs, vpage, ppage, attrs, prot, mmu_idx,
+                            TARGET_PAGE_SIZE);
 
     return true;
 }
 
+static bool cdm16_cpu_translate_for_debug(CPUState *cs, vaddr addr,
+                                         TranslateForDebugResult *result) {
+    CDM16CPU *cpu = CDM16_CPU(cs);
+
+    /* Debug accesses use the data bank in Harvard mode. */
+    result->physaddr = (addr & 0xffff) + (cpu->harvard ? 0x10000 : 0);
+    result->attrs = MEMTXATTRS_UNSPECIFIED;
+    result->attrs.debug = 1;
+    result->lg_page_size = TARGET_PAGE_BITS;
+
+    return true;
+}
+
+static int cdm16_asidx_from_attrs(CPUState *cs, MemTxAttrs attrs)
+{
+    return attrs.memory ? CDM16_AS_WORD : CDM16_AS_MEMORY;
+}
+
 static const SysemuCPUOps cdm16_sysemu_ops = {
+    .asidx_from_attrs = cdm16_asidx_from_attrs,
     .has_work = cdm16_cpu_has_work,
+    .translate_for_debug = cdm16_cpu_translate_for_debug,
 };
+
+static void cdm16_restore_state_to_opc(CPUState *cs,
+                                      const TranslationBlock *tb,
+                                      const uint64_t *data) {
+    CPUCdM16State *env = cpu_env(cs);
+
+    /* Resume at the instruction that caused the MMIO access. */
+    env->pc = data[0] & 0xffff;
+}
 
 static const TCGCPUOps cdm16_tcg_ops = {
     .guest_default_memory_order = TCG_MO_ALL,
@@ -301,6 +343,7 @@ static const TCGCPUOps cdm16_tcg_ops = {
     .initialize = cdm16_translate_init,
     .translate_code = cdm16_translate_code,
     .get_tb_cpu_state = cdm16_get_tb_cpu_state,
+    .restore_state_to_opc = cdm16_restore_state_to_opc,
 
     .mmu_index = cdm16_cpu_mmu_index,
     .tlb_fill = cdm16_cpu_tlb_fill,
@@ -327,6 +370,7 @@ static void cdm16_cpu_class_init(ObjectClass *klass, const void *data)
     cc->set_pc = cdm16_cpu_set_pc;
     cc->get_pc = cdm16_cpu_get_pc;
     cc->dump_state = cdm16_cpu_dump_state;
+    cc->max_as = CDM16_AS_WORD;
 
     cc->sysemu_ops = &cdm16_sysemu_ops;
     cc->tcg_ops = &cdm16_tcg_ops;

@@ -28,4 +28,6 @@ GTAGS
 *.swp
 *.patch
 *.gcov
+*.profraw
+*.profdata
 *.clangd

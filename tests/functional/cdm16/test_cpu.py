@@ -314,10 +314,14 @@ class Cdm16MachineTest(Cdm16Test):
 
     def test_incomplete_reset_vector(self):
         # Map only the PC word of the reset vector.
-        self.launch_program(self.vm, b'\x00\x01',
-                            '-machine', 'memory-backend=ram',
-                            '-object', 'memory-backend-ram,id=ram,size=2')
-        self.assert_registers(self.vm, pc=0, ps=0, sp=0)
+        for uart in (False, True):
+            with self.subTest(uart=uart), self.get_vm() as vm:
+                serial = ('-device', 'cdm_uart') if uart else ()
+                self.launch_program(vm, b'\x00\x01',
+                                    '-machine', 'memory-backend=ram',
+                                    '-object', 'memory-backend-ram,id=ram,size=2',
+                                    *serial)
+                self.assert_registers(vm, pc=0, ps=0, sp=0)
 
     def test_harvard_memory(self):
         self.launch_words(self.vm, {

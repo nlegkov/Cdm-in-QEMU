@@ -4469,6 +4469,18 @@ foreach target : target_dirs
                  c_args: c_args,
                  build_by_default: false)
 
+  if target == 'cdm16-softmmu'
+    cdm_uart_test = executable('test-cdm16-uart',
+      files('tests/unit/test-cdm16-uart.c'),
+      c_args: c_args,
+      dependencies: arch_deps + [target_stubs],
+      objects: lib.extract_all_objects(recursive: true),
+      link_depends: [block_syms, qemu_syms],
+      link_args: link_args,
+      build_by_default: false)
+    test('test-cdm16-uart', cdm_uart_test, suite: 'cdm16-uart')
+  endif
+
   if target.endswith('-softmmu')
     if target in multi_target_supported_targets
       multi_target_libs += lib

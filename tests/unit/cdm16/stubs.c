@@ -107,9 +107,10 @@ UNEXPECTED(uint16_t, cpu_ldw_mmu,
 UNEXPECTED(void, cpu_stw_mmu,
            CPUArchState *env, vaddr addr, uint16_t val, MemOpIdx oi,
            uintptr_t ra)
-UNEXPECTED(void, tlb_set_page,
-           CPUState *cpu, vaddr addr, hwaddr paddr, int prot, int mmu_idx,
-           vaddr size)
+UNEXPECTED(void, tlb_set_page_with_attrs,
+           CPUState *cpu, vaddr addr, hwaddr paddr, MemTxAttrs attrs,
+           int prot, int mmu_idx, vaddr size)
+UNEXPECTED(AddressSpace *, cpu_get_address_space, CPUState *cpu, int asidx)
 UNEXPECTED(void *, qemu_map_ram_ptr, RAMBlock *ram_block, ram_addr_t addr)
 UNEXPECTED(void, qemu_ram_move, void *dst, const void *src, size_t n)
 UNEXPECTED(int, cdm16_decode_instruction,
@@ -123,6 +124,11 @@ UNEXPECTED(void, HELPER(cdm16_raise_exception),
 UNEXPECTED(void, HELPER(cdm16_wait), CPUCdM16State *env)
 UNEXPECTED(TCGLabel *, gen_new_label, void)
 UNEXPECTED(void, gen_set_label, TCGLabel *label)
+UNEXPECTED(void, tcg_gen_br, TCGLabel *label)
+UNEXPECTED(void, tcg_gen_qemu_ld_chk_i32,
+           TCGv_i32 v, TCGTemp *a, unsigned i, MemOp m, TCGType t)
+UNEXPECTED(void, tcg_gen_qemu_st_chk_i32,
+           TCGv_i32 v, TCGTemp *a, unsigned i, MemOp m, TCGType t)
 UNEXPECTED(TCGOp *, tcg_emit_op, TCGOpcode opc, unsigned nargs)
 UNEXPECTED(TCGv_i32, tcg_constant_i32, int32_t val)
 UNEXPECTED(TCGv_i32, tcg_global_mem_new_i32,
